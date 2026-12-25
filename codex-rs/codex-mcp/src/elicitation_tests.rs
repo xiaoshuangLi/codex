@@ -1,15 +1,9 @@
 use super::*;
 use crate::McpServerKey;
-use crate::McpServerPermissions;
 use crate::mcp::tests::test_elicitation_config;
 use async_channel::Receiver;
 use codex_protocol::models::PermissionProfile;
-use codex_protocol::protocol::GranularApprovalConfig;
 use pretty_assertions::assert_eq;
-use rmcp::model::ElicitRequestParams;
-use rmcp::model::ElicitationSchema;
-use rmcp::model::RequestMetaObject;
-use serde_json::Map;
 use serde_json::json;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering::Relaxed;
