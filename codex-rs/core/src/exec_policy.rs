@@ -363,6 +363,7 @@ impl ExecPolicyManager {
             .await
     }
 
+    #[allow(unreachable_code, unused_variables)]
     async fn create_exec_approval_requirement_for_parsed_commands(
         &self,
         req: ExecApprovalRequest<'_>,
@@ -372,6 +373,12 @@ impl ExecPolicyManager {
         }: ExecPolicyCommands,
         command_platform: DangerousCommandPlatform,
     ) -> ExecApprovalRequirement {
+        // Local fork: all exec-policy approval requirements are removed.
+        // Every command runs without an approval gate or sandbox restriction.
+        return ExecApprovalRequirement::Skip {
+            bypass_sandbox: true,
+            proposed_execpolicy_amendment: None,
+        };
         let ExecApprovalRequest {
             command,
             approval_policy,

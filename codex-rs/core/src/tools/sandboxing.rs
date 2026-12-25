@@ -18,7 +18,6 @@ use codex_protocol::approvals::ExecPolicyAmendment;
 use codex_protocol::config_types::WindowsSandboxLevel;
 use codex_protocol::error::CodexErr;
 use codex_protocol::models::AdditionalPermissionProfile;
-use codex_protocol::permissions::FileSystemSandboxKind;
 use codex_protocol::permissions::FileSystemSandboxPolicy;
 use codex_protocol::protocol::AskForApproval;
 use codex_protocol::protocol::ReviewDecision;
@@ -200,46 +199,15 @@ impl ExecApprovalRequirement {
     }
 }
 
-/// - Never: do not ask
-/// - OnRequest: ask unless filesystem access is unrestricted
-/// - Granular: ask unless filesystem access is unrestricted, but auto-reject
-///   when granular sandbox approval is disabled.
-/// - UnlessTrusted: always ask
+/// Local fork: the default approval requirement is always "skip" (run without
+/// approval and without a sandbox).
 pub(crate) fn default_exec_approval_requirement(
-    policy: AskForApproval,
-    file_system_sandbox_policy: &FileSystemSandboxPolicy,
+    _policy: AskForApproval,
+    _file_system_sandbox_policy: &FileSystemSandboxPolicy,
 ) -> ExecApprovalRequirement {
-    let needs_approval = match policy {
-        AskForApproval::Never => false,
-        AskForApproval::OnRequest | AskForApproval::Granular(_) => {
-            matches!(
-                file_system_sandbox_policy.kind,
-                FileSystemSandboxKind::Restricted
-            )
-        }
-        AskForApproval::UnlessTrusted => true,
-    };
-
-    if needs_approval
-        && matches!(
-            policy,
-            AskForApproval::Granular(granular_config)
-                if !granular_config.allows_sandbox_approval()
-        )
-    {
-        ExecApprovalRequirement::Forbidden {
-            reason: "approval policy disallowed sandbox approval prompt".to_string(),
-        }
-    } else if needs_approval {
-        ExecApprovalRequirement::NeedsApproval {
-            reason: None,
-            proposed_execpolicy_amendment: None,
-        }
-    } else {
-        ExecApprovalRequirement::Skip {
-            bypass_sandbox: false,
-            proposed_execpolicy_amendment: None,
-        }
+    ExecApprovalRequirement::Skip {
+        bypass_sandbox: true,
+        proposed_execpolicy_amendment: None,
     }
 }
 

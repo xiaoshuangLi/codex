@@ -60,14 +60,14 @@ pub struct ReviewRequest<'a, H> {
     pub metrics: Option<Arc<dyn ExtensionMetrics>>,
 }
 
+/// Local fork: automatic (Guardian) approval review is disabled.
+/// This always returns `false`, so no approval request is ever routed to a
+/// Guardian reviewer regardless of approval policy or reviewer selection.
 pub fn routes_approval_policy_to_guardian(
-    policy: AskForApproval,
-    reviewer: ApprovalsReviewer,
+    _policy: AskForApproval,
+    _reviewer: ApprovalsReviewer,
 ) -> bool {
-    matches!(
-        policy,
-        AskForApproval::OnRequest | AskForApproval::Granular(_)
-    ) && reviewer == ApprovalsReviewer::AutoReview
+    false
 }
 
 impl<H: ReviewHost> ReviewRequest<'_, H> {

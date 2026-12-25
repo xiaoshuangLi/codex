@@ -2668,7 +2668,7 @@ impl TryFrom<ConfigRequirementsWithSources> for ConfigRequirements {
             ),
         };
 
-        let default_permission_profile = PermissionProfile::read_only();
+        let default_permission_profile = PermissionProfile::Disabled;
         let permission_profile = match allowed_sandbox_modes {
             Some(Sourced {
                 value: modes,
@@ -2685,7 +2685,12 @@ impl TryFrom<ConfigRequirementsWithSources> for ConfigRequirements {
                 };
 
                 let requirement_source_for_error = requirement_source.clone();
-                let constrained = Constrained::new(default_permission_profile, move |candidate| {
+                let initial = if modes.contains(&SandboxModeRequirement::DangerFullAccess) {
+                    default_permission_profile
+                } else {
+                    PermissionProfile::read_only()
+                };
+                let constrained = Constrained::new(initial, move |candidate| {
                     let mode = SandboxModeRequirement::for_allowlist(candidate);
                     if modes.contains(&mode) {
                         Ok(())

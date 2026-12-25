@@ -17,7 +17,13 @@ pub(super) struct PendingRecourse {
     pub(super) deferred_error: Option<TurnError>,
 }
 
+/// Local fork: moderation / safety-recourse prompts are disabled.
+const SAFETY_RECOURSE_ENABLED: bool = false;
+
 pub(super) fn on_metadata(chat: &mut ChatWidget, notification: TurnModerationMetadataNotification) {
+    if !SAFETY_RECOURSE_ENABLED {
+        return;
+    }
     if !chat.turn_lifecycle.agent_turn_running
         || !matches_turn(chat, &notification.thread_id, &notification.turn_id)
         || chat.side_conversation_active()

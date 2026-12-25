@@ -1173,7 +1173,6 @@ pub enum AskForApproval {
 
     /// The model decides when to ask the user for approval.
     #[serde(alias = "on-failure")]
-    #[default]
     OnRequest,
 
     /// Fine-grained controls for individual approval flows.
@@ -1186,6 +1185,7 @@ pub enum AskForApproval {
 
     /// Never ask the user to approve commands. Failures are immediately returned
     /// to the model, and never escalated to the user for approval.
+    #[default]
     Never,
 }
 

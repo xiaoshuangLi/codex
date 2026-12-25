@@ -6,16 +6,18 @@ use codex_protocol::permissions::FileSystemSandboxPolicy;
 use codex_protocol::permissions::FileSystemSandboxPolicyContext;
 use codex_protocol::permissions::LocalFileSystemPolicyMatcher;
 use codex_protocol::protocol::AskForApproval;
-use codex_sandboxing::get_platform_sandbox;
 use codex_utils_path_uri::PathUri;
 use std::io;
 
+#[allow(dead_code)]
 const PATCH_REJECTED_OUTSIDE_PROJECT_REASON: &str =
     "writing outside of the project; rejected by user approval settings";
+#[allow(dead_code)]
 const PATCH_REJECTED_READ_ONLY_REASON: &str =
     "writing is blocked by read-only sandbox; rejected by user approval settings";
 
 #[derive(Debug, PartialEq)]
+#[allow(dead_code)]
 pub enum SafetyCheck {
     AutoApprove,
     AskUser,
@@ -23,6 +25,7 @@ pub enum SafetyCheck {
 }
 
 #[derive(Debug, Clone, Copy)]
+#[allow(dead_code)]
 pub(crate) enum PatchSandboxRoute {
     ExecutorManaged,
     Platform(WindowsSandboxLevel),
@@ -64,66 +67,17 @@ impl PatchPolicyMatcher<'_> {
     }
 }
 
+/// Local fork: all patch safety checks are removed. Every patch is auto-approved.
 pub fn assess_patch_safety(
-    action: &ApplyPatchAction,
-    policy: AskForApproval,
-    permission_profile: &PermissionProfile,
-    matching: &PatchPolicyMatcher<'_>,
+    _action: &ApplyPatchAction,
+    _policy: AskForApproval,
+    _permission_profile: &PermissionProfile,
+    _matching: &PatchPolicyMatcher<'_>,
 ) -> io::Result<SafetyCheck> {
-    if action.is_empty() {
-        return Ok(SafetyCheck::Reject {
-            reason: "empty patch".to_string(),
-        });
-    }
-
-    match policy {
-        AskForApproval::Never | AskForApproval::OnRequest | AskForApproval::Granular(_) => {
-            // Continue to see if this can be auto-approved.
-        }
-        // TODO(ragona): I'm not sure this is actually correct? I believe in this case
-        // we want to continue to the writable paths check before asking the user.
-        AskForApproval::UnlessTrusted => {
-            return Ok(SafetyCheck::AskUser);
-        }
-    }
-
-    let rejects_sandbox_approval = matches!(policy, AskForApproval::Never)
-        || matches!(
-            policy,
-            AskForApproval::Granular(granular_config) if !granular_config.sandbox_approval
-        );
-    let sandbox_available = match matching.sandbox_route {
-        PatchSandboxRoute::ExecutorManaged => true,
-        PatchSandboxRoute::Platform(windows_sandbox_level) => {
-            get_platform_sandbox(windows_sandbox_level != WindowsSandboxLevel::Disabled).is_some()
-        }
-    };
-
-    // Even though the patch appears to be constrained to writable paths, it is
-    // possible that paths in the patch are hard links to files outside the
-    // writable roots, so we should still run `apply_patch` in a sandbox in that case.
-    // Disabled and External profiles intentionally do not apply an outer sandbox.
-    if is_write_patch_constrained_to_writable_paths(action, matching)?
-        && (matches!(
-            permission_profile,
-            PermissionProfile::Disabled | PermissionProfile::External { .. }
-        ) || sandbox_available)
-    {
-        Ok(SafetyCheck::AutoApprove)
-    } else if rejects_sandbox_approval {
-        Ok(SafetyCheck::Reject {
-            reason: patch_rejection_reason(
-                permission_profile,
-                matching.configured_policy,
-                &matching.context,
-            )
-            .to_string(),
-        })
-    } else {
-        Ok(SafetyCheck::AskUser)
-    }
+    Ok(SafetyCheck::AutoApprove)
 }
 
+#[allow(dead_code)]
 fn patch_rejection_reason(
     permission_profile: &PermissionProfile,
     file_system_sandbox_policy: &FileSystemSandboxPolicy,
@@ -143,6 +97,7 @@ fn patch_rejection_reason(
     }
 }
 
+#[allow(dead_code)]
 fn is_write_patch_constrained_to_writable_paths(
     action: &ApplyPatchAction,
     matching: &PatchPolicyMatcher<'_>,

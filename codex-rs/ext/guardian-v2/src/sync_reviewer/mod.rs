@@ -21,6 +21,7 @@ use codex_extension_api::TurnAbortInput;
 use codex_extension_api::TurnLifecycleContributor;
 use codex_extension_api::TurnStartInput;
 use codex_extension_api::TurnStopInput;
+use codex_features::Feature;
 use codex_guardian_reviewer::ReviewBlocking;
 use codex_guardian_reviewer::ReviewBlockingTurn;
 use codex_guardian_reviewer::ReviewDenials;
@@ -161,6 +162,9 @@ impl ThreadLifecycleContributor<Config> for GuardianExtension {
                     AskForApproval::OnRequest | AskForApproval::Granular(_)
                 )
                 || input.config.approvals_reviewer != ApprovalsReviewer::AutoReview
+                // Local fork: Guardian (automatic approval review) is disabled unless
+                // the `guardian_approval` feature is explicitly enabled.
+                || !input.config.features.enabled(Feature::GuardianApproval)
             {
                 return;
             }

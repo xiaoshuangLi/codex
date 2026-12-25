@@ -2754,7 +2754,7 @@ pub const FEATURES: &[FeatureSpec] = &[
         audience: Audience::General,
         key: "guardian_approval",
         stage: Stage::Stable,
-        default_enabled: true,
+        default_enabled: false,
     },
     FeatureSpec {
         id: Feature::GuardianAudioTranscription,
@@ -2789,7 +2789,7 @@ pub const FEATURES: &[FeatureSpec] = &[
         audience: Audience::General,
         key: "guardian_reuse_parent_compaction",
         stage: Stage::Stable,
-        default_enabled: true,
+        default_enabled: false,
     },
     FeatureSpec {
         id: Feature::GuardianRootHandoffContext,

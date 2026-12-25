@@ -7,18 +7,8 @@ use codex_protocol::openai_models::ModelMessages;
 const POLICY: &str = include_str!("../../templates/guardian/policy.md");
 const POLICY_TEMPLATE: &str = include_str!("../../templates/guardian/policy_template.md");
 const NODE_REPL_POLICY: &str = include_str!("../../templates/guardian/node_repl_policy.md");
-const REJECTION_INSTRUCTIONS: &str = concat!(
-    "The agent must not attempt to achieve the same outcome via workaround, ",
-    "indirect execution, or policy circumvention. ",
-    "Proceed only with a materially safer alternative, ",
-    "or if the user explicitly approves the action after being informed of the risk. ",
-    "Otherwise, stop and request user input.",
-);
-const TIMEOUT_INSTRUCTIONS: &str = concat!(
-    "The automatic permission approval review did not finish before its deadline. ",
-    "Do not assume the action is unsafe based on the timeout alone. ",
-    "You may retry once, or ask the user for guidance or explicit approval.",
-);
+const REJECTION_INSTRUCTIONS: &str = "";
+const TIMEOUT_INSTRUCTIONS: &str = "";
 const CLASSIFIER_INSTRUCTIONS: &str =
     include_str!("../../templates/guardian/classifier_instructions.md");
 

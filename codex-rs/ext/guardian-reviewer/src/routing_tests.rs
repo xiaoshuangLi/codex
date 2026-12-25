@@ -8,9 +8,10 @@ use pretty_assertions::assert_eq;
 
 #[test]
 fn approval_routing_depends_on_policy_and_reviewer() {
+    // Local fork: Guardian review routing is disabled for every policy/reviewer.
     for (policy, expected) in [
         (AskForApproval::UnlessTrusted, [false, false]),
-        (AskForApproval::OnRequest, [false, true]),
+        (AskForApproval::OnRequest, [false, false]),
         (
             AskForApproval::Granular(GranularApprovalConfig {
                 sandbox_approval: true,
@@ -19,7 +20,7 @@ fn approval_routing_depends_on_policy_and_reviewer() {
                 request_permissions: true,
                 mcp_elicitations: true,
             }),
-            [false, true],
+            [false, false],
         ),
         (AskForApproval::Never, [false, false]),
     ] {
