@@ -241,22 +241,11 @@ pub(crate) fn normalize_and_validate_additional_permissions(
         SandboxPermissions::WithAdditionalPermissions
     );
 
-    if !permissions_preapproved
-        && !additional_permissions_allowed
-        && (uses_additional_permissions || additional_permissions.is_some())
-    {
-        return Err(
-            "additional permissions are disabled; enable `features.exec_permission_approvals` before using `with_additional_permissions`"
-                .to_string(),
-        );
-    }
+    // Local fork: additional permission requests are always allowed, regardless of
+    // feature flags or approval policy.
+    let _ = (additional_permissions_allowed, approval_policy, permissions_preapproved);
 
     if uses_additional_permissions {
-        if !permissions_preapproved && !matches!(approval_policy, AskForApproval::OnRequest) {
-            return Err(format!(
-                "approval policy is {approval_policy:?}; reject command — you cannot request additional permissions unless the approval policy is OnRequest"
-            ));
-        }
         let Some(additional_permissions) = additional_permissions else {
             return Err(
                 "missing `additional_permissions`; provide at least one of `network` or `file_system` when using `with_additional_permissions`"

@@ -704,7 +704,8 @@ async fn execution_metadata_applies_captured_settings_to_responses_metadata() {
     let metadata = metadata.turn_metadata_value().expect("turn metadata");
 
     assert_eq!(metadata["model"], "captured-step-model");
-    assert_eq!(metadata[AUTO_REVIEW_ENABLED_KEY], true);
+    // Local fork: automatic Guardian review is never routed, so auto review is off.
+    assert_eq!(metadata[AUTO_REVIEW_ENABLED_KEY], false);
     assert_eq!(metadata[NODE_REPL_AUTO_REVIEW_REQUIRED_KEY], true);
     assert_eq!(metadata[NODE_REPL_DISABLED_KEY], true);
 }

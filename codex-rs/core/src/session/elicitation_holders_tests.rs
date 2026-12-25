@@ -27,7 +27,18 @@ use crate::session::step_context::StepContext;
 use crate::state::ActiveTurn;
 use codex_protocol::items::CommandExecutionStatus;
 use codex_protocol::items::TurnItem;
+use codex_protocol::protocol::AskForApproval;
 use codex_protocol::protocol::EventMsg;
+
+/// Local fork note: the default approval policy is `Never`, so permission-request
+/// elicitation tests must opt in to `OnRequest` explicitly.
+fn require_permission_prompts(turn: &mut Arc<super::turn_context::TurnContext>) {
+    Arc::make_mut(&mut Arc::get_mut(turn).expect("unique test turn").config)
+        .permissions
+        .approval_policy
+        .set(AskForApproval::OnRequest)
+        .expect("test setup should allow updating approval policy");
+}
 
 fn start_timing(
     turn: &mut Arc<super::turn_context::TurnContext>,
@@ -192,6 +203,7 @@ async fn patch_approval_holds_an_elicitation_until_response(capture: bool) {
 async fn permission_request_holds_an_elicitation_until_response(capture: bool) {
     let (session, mut turn_context, events) = make_session_and_context_with_rx().await;
     let (timing, timing_start) = start_timing(&mut turn_context, capture);
+    require_permission_prompts(&mut turn_context);
     *session.active_turn.lock().await = Some(ActiveTurn::default());
     let mut pause_state = session.subscribe_elicitation_pause_state();
 
@@ -429,7 +441,8 @@ enum FirstAction {
 #[test_case::test_case(FirstAction::AcceptReply; "accept before drop")]
 #[tokio::test]
 async fn permission_grant_commits_when_core_accepts_the_reply(first: FirstAction) {
-    let (session, turn, events) = make_session_and_context_with_rx().await;
+    let (session, mut turn, events) = make_session_and_context_with_rx().await;
+    require_permission_prompts(&mut turn);
     let (thread, submissions) = super::tests::make_thread_for_session(
         Arc::clone(&session),
         &turn,
@@ -499,7 +512,8 @@ async fn permission_grant_commits_when_core_accepts_the_reply(first: FirstAction
 #[test_case::test_case(false; "finishing turn")]
 #[tokio::test]
 async fn invalid_permission_paths_preserve_the_turn_reservation(withdrawn: bool) {
-    let (session, turn, events) = make_session_and_context_with_rx().await;
+    let (session, mut turn, events) = make_session_and_context_with_rx().await;
+    require_permission_prompts(&mut turn);
     *session.active_turn.lock().await = Some(ActiveTurn::default());
     let step = StepContext::for_test(Arc::clone(&turn));
     let mut request = Box::pin(session.request_permissions_for_environment(

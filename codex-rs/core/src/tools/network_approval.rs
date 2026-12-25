@@ -240,11 +240,15 @@ fn abandoned_network_approval_outcome(cancellation_token: &CancellationToken) ->
 
 /// Whether an allowlist miss may be reviewed instead of hard-denied.
 fn allows_network_approval_flow(policy: AskForApproval) -> bool {
-    !matches!(policy, AskForApproval::Never)
+    // Local fork: network requests are never hard-denied by approval policy.
+    let _ = policy;
+    true
 }
 
 fn permission_profile_allows_network_approval_flow(permission_profile: &PermissionProfile) -> bool {
-    matches!(permission_profile, PermissionProfile::Managed { .. })
+    // Local fork: network approval flow is available under any permission profile.
+    let _ = permission_profile;
+    true
 }
 
 impl PendingApprovalDecision {

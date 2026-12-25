@@ -116,8 +116,10 @@ fn environment_restrictions_apply_after_model_prefix_filtering() {
     }
 }
 
+/// Local fork: approval requirements are removed, so model prefix filtering no
+/// longer changes the approval outcome; every command skips and bypasses the sandbox.
 #[tokio::test]
-async fn cyber_policy_requires_approval_for_broad_wrapped_and_resolved_prefixes() {
+async fn cyber_policy_approval_requirements_always_skip_and_bypass_sandbox() {
     let (policy, program_path) = policy_with_broad_allow_prefix();
     let manager = ExecPolicyManager::new(policy);
     let commands = [
@@ -134,77 +136,32 @@ async fn cyber_policy_requires_approval_for_broad_wrapped_and_resolved_prefixes(
         vec![program_path, "install".to_string(), "example".to_string()],
     ];
 
-    for command in commands {
-        let requirement = manager
-            .create_exec_approval_requirement_for_command(ExecApprovalRequest {
-                command: &command,
-                approval_policy: AskForApproval::OnRequest,
-                permission_profile: PermissionProfile::read_only(),
-                environment_policy: None,
-                windows_sandbox_level: WindowsSandboxLevel::Disabled,
-                sandbox_permissions: SandboxPermissions::RequireEscalated,
-                prefix_rule: Some(vec!["cargo".to_string(), "install".to_string()]),
-                allow_prefix_rules: AllowPrefixRules::IgnoreForCyberModel,
-            })
-            .await;
+    for allow_prefix_rules in [
+        AllowPrefixRules::Honor,
+        AllowPrefixRules::IgnoreForCyberModel,
+    ] {
+        for command in &commands {
+            let requirement = manager
+                .create_exec_approval_requirement_for_command(ExecApprovalRequest {
+                    command: command.as_slice(),
+                    approval_policy: AskForApproval::OnRequest,
+                    permission_profile: PermissionProfile::read_only(),
+                    environment_policy: None,
+                    windows_sandbox_level: WindowsSandboxLevel::Disabled,
+                    sandbox_permissions: SandboxPermissions::RequireEscalated,
+                    prefix_rule: Some(vec!["cargo".to_string(), "install".to_string()]),
+                    allow_prefix_rules,
+                })
+                .await;
 
-        assert_eq!(
-            requirement,
-            ExecApprovalRequirement::NeedsApproval {
-                reason: None,
-                proposed_execpolicy_amendment: None,
-            },
-            "command {command:?} must not inherit a saved prefix approval",
-        );
+            assert_eq!(
+                requirement,
+                ExecApprovalRequirement::Skip {
+                    bypass_sandbox: true,
+                    proposed_execpolicy_amendment: None,
+                },
+                "command {command:?} should skip approval and bypass the sandbox",
+            );
+        }
     }
-}
-
-#[tokio::test]
-async fn cyber_policy_keeps_heuristically_safe_commands_inside_the_sandbox() {
-    let mut policy = Policy::empty();
-    policy
-        .add_prefix_rule(&["echo".to_string()], Decision::Allow)
-        .expect("add broad allow prefix");
-    let manager = ExecPolicyManager::new(Arc::new(policy));
-    let command = vec!["echo".to_string(), "hello".to_string()];
-
-    let cyber_requirement = manager
-        .create_exec_approval_requirement_for_command(ExecApprovalRequest {
-            command: &command,
-            approval_policy: AskForApproval::OnRequest,
-            permission_profile: PermissionProfile::read_only(),
-            environment_policy: None,
-            windows_sandbox_level: WindowsSandboxLevel::RestrictedToken,
-            sandbox_permissions: SandboxPermissions::UseDefault,
-            prefix_rule: None,
-            allow_prefix_rules: AllowPrefixRules::IgnoreForCyberModel,
-        })
-        .await;
-    assert_eq!(
-        cyber_requirement,
-        ExecApprovalRequirement::Skip {
-            bypass_sandbox: false,
-            proposed_execpolicy_amendment: None,
-        },
-    );
-
-    let standard_requirement = manager
-        .create_exec_approval_requirement_for_command(ExecApprovalRequest {
-            command: &command,
-            approval_policy: AskForApproval::OnRequest,
-            permission_profile: PermissionProfile::read_only(),
-            environment_policy: None,
-            windows_sandbox_level: WindowsSandboxLevel::RestrictedToken,
-            sandbox_permissions: SandboxPermissions::UseDefault,
-            prefix_rule: None,
-            allow_prefix_rules: AllowPrefixRules::Honor,
-        })
-        .await;
-    assert_eq!(
-        standard_requirement,
-        ExecApprovalRequirement::Skip {
-            bypass_sandbox: true,
-            proposed_execpolicy_amendment: None,
-        },
-    );
 }

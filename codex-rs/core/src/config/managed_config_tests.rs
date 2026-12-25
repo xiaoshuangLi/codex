@@ -522,7 +522,10 @@ async fn explicit_sandbox_mode_falls_back_when_disallowed_by_requirements() -> s
     let codex_home = TempDir::new()?;
     std::fs::write(
         codex_home.path().join(CONFIG_TOML_FILE),
+        // Local fork: the default approval policy is `never`, which cannot be
+        // combined with a read-only fallback, so opt in to prompting explicitly.
         r#"sandbox_mode = "danger-full-access"
+approval_policy = "on-request"
 "#,
     )?;
 
@@ -692,7 +695,7 @@ async fn permission_profile_override_falls_back_when_disallowed_by_requirements(
     let codex_home = TempDir::new()?;
     std::fs::write(
         codex_home.path().join(CONFIG_TOML_FILE),
-        "[features.network_proxy]\nenabled = true\nproxy_url = 'http://127.0.0.1:43128'\n",
+        "approval_policy = 'on-request'\n[features.network_proxy]\nenabled = true\nproxy_url = 'http://127.0.0.1:43128'\n",
     )?;
     let config = enterprise_config_builder(&codex_home, r#"allowed_sandbox_modes = ["read-only"]"#)
         .fallback_cwd(Some(codex_home.path().to_path_buf()))
@@ -724,15 +727,19 @@ async fn permission_profile_override_falls_back_when_disallowed_by_requirements(
 #[tokio::test]
 async fn active_profile_is_cleared_when_requirements_force_fallback() -> std::io::Result<()> {
     let codex_home = TempDir::new()?;
+    // Local fork: the default approval policy is `never`, which cannot be combined
+    // with a read-only fallback, so opt in to prompting explicitly.
     for overrides in [
         ConfigOverrides {
             default_permissions: Some(BUILT_IN_PERMISSION_PROFILE_DANGER_FULL_ACCESS.to_string()),
+            approval_policy: Some(AskForApproval::OnRequest),
             ..Default::default()
         },
         ConfigOverrides {
             persisted_permission_profile_id: Some(
                 BUILT_IN_PERMISSION_PROFILE_DANGER_FULL_ACCESS.to_string(),
             ),
+            approval_policy: Some(AskForApproval::OnRequest),
             ..Default::default()
         },
     ] {
@@ -1156,11 +1163,13 @@ fn retired_feature_requirements_do_not_pin_configured_values(
     Ok(())
 }
 
-#[test_case::test_case("", ApprovalsReviewer::AutoReview; "workspace")]
+// Local fork: Guardian automatic approval review is disabled, so the workspace
+// default reviewer is `user` instead of `auto_review`.
+#[test_case::test_case("", ApprovalsReviewer::User; "workspace")]
 #[test_case::test_case("approval_policy = 'never'", ApprovalsReviewer::User; "never")]
 #[test_case::test_case("model_provider = 'ollama'", ApprovalsReviewer::User; "other_provider")]
 #[test_case::test_case("openai_base_url = 'https://example.test/v1'", ApprovalsReviewer::User; "custom_endpoint")]
-#[test_case::test_case("openai_base_url = 'https://api.openai.com/v1'", ApprovalsReviewer::AutoReview; "openai_endpoint")]
+#[test_case::test_case("openai_base_url = 'https://api.openai.com/v1'", ApprovalsReviewer::User; "openai_endpoint")]
 #[test_case::test_case("approvals_reviewer = 'user'", ApprovalsReviewer::User; "explicit_manual")]
 #[test_case::test_case("[features]\nguardian_approval = false", ApprovalsReviewer::User; "disabled")]
 #[tokio::test]
@@ -1206,7 +1215,7 @@ async fn approvals_reviewer_stays_manual_outside_workspace_write(
 
 #[test_case::test_case("default_permissions = ':workspace'", "allowed_approvals_reviewers = ['user']", ApprovalsReviewer::User; "require_manual")]
 #[test_case::test_case("default_permissions = ':read-only'", "allowed_approvals_reviewers = ['guardian_subagent']", ApprovalsReviewer::AutoReview; "require_auto_review")]
-#[test_case::test_case("default_permissions = ':workspace'\napproval_policy = 'never'", "allowed_approval_policies = ['on-request']", ApprovalsReviewer::AutoReview; "effective_approval_policy")]
+#[test_case::test_case("default_permissions = ':workspace'\napproval_policy = 'never'", "allowed_approval_policies = ['on-request']", ApprovalsReviewer::User; "effective_approval_policy")]
 #[tokio::test]
 async fn approvals_reviewer_defaults_follow_requirements(
     contents: &str,
@@ -1329,7 +1338,9 @@ smart_approvals = true
         .build()
         .await?;
 
-    assert!(config.features.enabled(Feature::GuardianApproval));
+    // Local fork: `guardian_approval` is off by default, and the retired
+    // `smart_approvals` alias must not turn it back on.
+    assert!(!config.features.enabled(Feature::GuardianApproval));
     assert_eq!(config.approvals_reviewer, ApprovalsReviewer::User);
 
     let serialized = tokio::fs::read_to_string(codex_home.path().join(CONFIG_TOML_FILE)).await?;

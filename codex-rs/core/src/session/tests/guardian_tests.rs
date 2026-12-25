@@ -42,7 +42,6 @@ use codex_protocol::config_types::ApprovalsReviewer;
 use codex_protocol::error::SandboxErr;
 use codex_protocol::models::AdditionalPermissionProfile as PermissionProfile;
 use codex_protocol::models::ContentItemKind;
-use codex_protocol::models::ImageReference;
 use codex_protocol::models::NetworkPermissions;
 use codex_protocol::models::ResponseInputItem;
 use codex_protocol::network_policy::NetworkPolicyDecisionPayload;
@@ -58,7 +57,6 @@ use core_test_support::responses::ev_completed;
 use core_test_support::responses::ev_response_created;
 use core_test_support::responses::mount_response_once;
 use core_test_support::responses::mount_sse_once;
-use core_test_support::responses::mount_sse_sequence;
 use core_test_support::responses::sse;
 use core_test_support::responses::sse_response;
 use core_test_support::responses::start_mock_server;
@@ -224,143 +222,6 @@ async fn next_exec_approval(
     })
     .await
     .expect("captured action should request user approval")
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn request_permissions_routes_to_guardian_when_reviewer_is_enabled() {
-    let server = start_mock_server().await;
-    let guardian_request_log = mount_sse_sequence(
-        &server,
-        vec![
-            sse(vec![
-            ev_response_created("resp-guardian"),
-            ev_assistant_message(
-                "msg-guardian",
-                &serde_json::json!({
-                    "risk_level": "low",
-                    "user_authorization": "high",
-                    "outcome": "allow",
-                    "rationale": "The request grants narrowly scoped network access for this turn.",
-                })
-                .to_string(),
-            ),
-            ev_completed("resp-guardian"),
-        ]);
-            2
-        ],
-    )
-    .await;
-
-    let (mut session, mut turn_context_raw) = make_session_and_context().await;
-    update_turn_settings_for_test(&mut turn_context_raw, |settings| {
-        Arc::make_mut(&mut settings.model_info).node_repl_auto_review_required = true;
-    });
-    Arc::make_mut(&mut turn_context_raw.config)
-        .permissions
-        .approval_policy
-        .set(AskForApproval::OnRequest)
-        .expect("test setup should allow updating approval policy");
-    let mut config = (*turn_context_raw.config).clone();
-    config
-        .features
-        .enable(Feature::GuardianApproval)
-        .expect("test setup should allow enabling guardian approvals");
-    config.approvals_reviewer = ApprovalsReviewer::AutoReview;
-    config.model_provider.base_url = Some(format!("{}/v1", server.uri()));
-    let config = Arc::new(config);
-    let models_manager = models_manager_with_provider(
-        config.codex_home.to_path_buf(),
-        Arc::clone(&session.services.auth_manager),
-        config.model_provider.clone(),
-    );
-    session.services.models_manager = models_manager;
-    crate::guardian::test_host::install(&session, &config);
-    turn_context_raw.config = Arc::clone(&config);
-    turn_context_raw.provider = create_model_provider(
-        config.model_provider.clone(),
-        turn_context_raw.auth_manager.clone(),
-    );
-    let image_url = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==";
-    let evidence = session
-        .services
-        .thread_extension_data
-        .get_or_init(crate::context::NodeReplReviewEvidence::default);
-    let image = UserInput::Image {
-        image: ImageReference::Inline {
-            image_url: Arc::from(image_url),
-        },
-        detail: None,
-    };
-    evidence.record("js", "cell", "image", vec![image]);
-    let session = Arc::new(session);
-    let turn_context = Arc::new(turn_context_raw);
-    session
-        .start_cancellable_turn(Arc::clone(&turn_context), Vec::new(), TurnKind::Regular)
-        .await;
-    let step_context = StepContext::for_test(Arc::clone(&turn_context));
-
-    let requested_permissions = RequestPermissionProfile {
-        network: Some(NetworkPermissions {
-            enabled: Some(true),
-        }),
-        ..RequestPermissionProfile::default()
-    };
-    let environment = turn_context
-        .initial_environments
-        .resolve_env(/*target*/ None)
-        .expect("default environment")
-        .selection();
-    let response = tokio::time::timeout(
-        Duration::from_secs(45),
-        session.request_permissions_for_environment(
-            &step_context,
-            "perm-call-1".to_string(),
-            PreparedPermissionRequest {
-                environment_id: environment.environment_id.clone(),
-                reason: Some("need network".to_string()),
-                permissions: requested_permissions.clone(),
-            },
-            CancellationToken::new(),
-        ),
-    )
-    .await
-    .expect("request_permissions should not wait for a client approval");
-
-    assert_eq!(
-        response,
-        Some(RequestPermissionsResponse {
-            permissions: requested_permissions.clone(),
-            scope: PermissionGrantScope::Turn,
-            strict_auto_review: false,
-        })
-    );
-    let second_response = session
-        .request_permissions_for_environment(
-            &step_context,
-            "perm-call-2".to_string(),
-            PreparedPermissionRequest {
-                environment_id: environment.environment_id,
-                reason: Some("need network".to_string()),
-                permissions: requested_permissions.clone(),
-            },
-            CancellationToken::new(),
-        )
-        .await;
-    assert_eq!(second_response, response);
-    assert_eq!(
-        turn_context.granted_permissions(codex_exec_server::LOCAL_ENVIRONMENT_ID),
-        Some(requested_permissions.into())
-    );
-
-    let guardian_requests = guardian_request_log.requests();
-    assert_eq!(guardian_requests.len(), 2);
-    let guardian_request = &guardian_requests[0];
-    assert_eq!(guardian_request.path(), "/v1/responses");
-    for request in &guardian_requests {
-        assert_eq!(request.message_input_image_urls("user"), [image_url]);
-    }
-    assert!(guardian_request.body_contains_text("request_permissions"));
-    assert!(guardian_request.body_contains_text("need network"));
 }
 
 #[tokio::test]

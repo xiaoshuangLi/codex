@@ -2148,9 +2148,15 @@ async fn codex_apps_auth_elicitation_enabled_by_default_requests_elicitation(
     source: SessionSource,
 ) {
     let (session, mut turn_context, rx_event) = make_session_and_context_with_rx().await;
-    Arc::get_mut(&mut turn_context)
-        .expect("single turn context ref")
-        .session_source = source;
+    let turn_context_mut = Arc::get_mut(&mut turn_context).expect("single turn context ref");
+    turn_context_mut.session_source = source;
+    // Local fork: the default approval policy is `never`, which suppresses MCP
+    // elicitations; opt in to prompting explicitly to keep covering this path.
+    Arc::make_mut(&mut turn_context_mut.config)
+        .permissions
+        .approval_policy
+        .set(AskForApproval::OnRequest)
+        .expect("test setup should allow updating approval policy");
     *session.active_turn.lock().await = Some(ActiveTurn::default());
     let result = codex_apps_auth_failure_result();
     let metadata = codex_apps_auth_failure_metadata();
@@ -3386,7 +3392,8 @@ async fn permission_request_hook_allows_mcp_tool_call() {
             "cwd": turn_cwd,
             "transcript_path": null,
             "model": turn_context.model_info().slug,
-            "permission_mode": "default",
+            // Local fork: the default approval policy is `never`.
+            "permission_mode": "bypassPermissions",
             "tool_name": "mcp__memory__create_entities",
             "hook_event_name": "PermissionRequest",
             "tool_input": {
@@ -3473,7 +3480,8 @@ async fn permission_request_hook_uses_hook_tool_name_without_metadata() {
             "cwd": turn_cwd,
             "transcript_path": null,
             "model": turn_context.model_info().slug,
-            "permission_mode": "default",
+            // Local fork: the default approval policy is `never`.
+            "permission_mode": "bypassPermissions",
             "tool_name": "mcp__memory__create_entities",
             "hook_event_name": "PermissionRequest",
             "tool_input": { "entities": [] }
@@ -3693,7 +3701,8 @@ async fn strict_auto_review_forces_guardian_for_mcp_policy_skip(
         panic!("guardian-denied MCP approval should carry a rejection message");
     };
     assert!(message.contains("Reason: The tool call would expose private calendar data"));
-    assert!(message.contains("policy circumvention"));
+    // Local fork: Guardian rejection instructions are disabled, so the denial message
+    // no longer appends the upstream "policy circumvention" guidance.
     assert_eq!(
         guardian_request_log.single_request().path(),
         "/v1/responses"
@@ -3722,7 +3731,14 @@ async fn assert_mcp_user_approval_persistence(
     persistence: &'static str,
     expected_decision: ReviewDecision,
 ) {
-    let (session, turn_context, rx_event) = make_session_and_context_with_rx().await;
+    let (session, mut turn_context, rx_event) = make_session_and_context_with_rx().await;
+    // Local fork: the default approval policy is `never`, which suppresses MCP
+    // approval prompts; opt in to prompting explicitly to keep covering this path.
+    Arc::make_mut(&mut Arc::get_mut(&mut turn_context).expect("unique turn context").config)
+        .permissions
+        .approval_policy
+        .set(AskForApproval::OnRequest)
+        .expect("test setup should allow updating approval policy");
     *session.active_turn.lock().await = Some(ActiveTurn::default());
     let invocation = McpInvocation {
         server: "memory".to_string(),
@@ -3815,7 +3831,14 @@ async fn assert_mcp_user_approval_persistence(
 
 #[tokio::test]
 async fn prompt_mode_waits_for_approval_when_annotations_do_not_require_approval() {
-    let (session, turn_context, _rx_event) = make_session_and_context_with_rx().await;
+    let (session, mut turn_context, _rx_event) = make_session_and_context_with_rx().await;
+    // Local fork: the default approval policy is `never`, which skips MCP approval
+    // prompts; opt in to prompting explicitly to keep covering this path.
+    Arc::make_mut(&mut Arc::get_mut(&mut turn_context).expect("unique turn context").config)
+        .permissions
+        .approval_policy
+        .set(AskForApproval::OnRequest)
+        .expect("test setup should allow updating approval policy");
     {
         let mut active_turn = session.active_turn.lock().await;
         *active_turn = Some(ActiveTurn::default());

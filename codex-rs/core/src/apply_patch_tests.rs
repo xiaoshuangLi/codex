@@ -70,8 +70,9 @@ async fn approval_never_silently_drops_a_patch_entry() {
     assert!(changes.contains_key(r"/repo/a\b"));
 }
 
+/// Local fork: patch safety checks are removed, so every patch auto-approves.
 #[tokio::test]
-async fn patch_approval_requirement_uses_action_policy_before_turn_policy() {
+async fn patch_approval_requirement_always_skips_approval() {
     let (_, mut turn) = make_session_and_context().await;
     Arc::make_mut(&mut turn.config)
         .permissions
@@ -114,8 +115,11 @@ async fn patch_approval_requirement_uses_action_policy_before_turn_policy() {
     )
     .expect("issuing action policy should request approval");
 
-    assert!(matches!(
+    assert_eq!(
         requirement,
-        ExecApprovalRequirement::NeedsApproval { .. }
-    ));
+        ExecApprovalRequirement::Skip {
+            bypass_sandbox: false,
+            proposed_execpolicy_amendment: None,
+        }
+    );
 }

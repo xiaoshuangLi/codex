@@ -10,6 +10,7 @@ use crate::state::ActiveTurn;
 use crate::tools::context::ToolInvocation;
 use crate::tools::context::ToolPayload;
 use crate::turn_diff_tracker::TurnDiffTracker;
+use codex_features::Feature;
 use codex_guardian_context::RenderedVerifiedAnswers;
 use codex_protocol::protocol::EventMsg;
 use codex_protocol::request_user_input::RequestUserInputAnswer;
@@ -94,7 +95,17 @@ async fn request_user_input_sets_non_blocking_outside_plan_mode(
     answer: Option<(&str, String)>,
     expected: RenderedVerifiedAnswers,
 ) {
-    let (session, turn, events) = make_session_and_context_with_rx().await;
+    let (session, mut turn, events) = make_session_and_context_with_rx().await;
+    // Local fork: verified-answer capture is gated on Guardian approvals, which are
+    // disabled by default; enable it so this test keeps covering the evidence path.
+    Arc::make_mut(
+        &mut Arc::get_mut(&mut turn)
+            .expect("unique test turn")
+            .config,
+    )
+    .features
+    .enable(Feature::GuardianApproval)
+    .expect("enable Guardian approvals for evidence recording");
     session
         .services
         .thread_extension_data

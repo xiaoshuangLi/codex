@@ -53,32 +53,47 @@ fn bash_permission_request_payload_includes_description_when_present() {
     );
 }
 
+/// Local fork: the default approval requirement is always `Skip` with
+/// `bypass_sandbox: true`, so commands never prompt and never run sandboxed.
 #[test]
-fn external_sandbox_skips_exec_approval_on_request() {
-    assert_eq!(
-        default_exec_approval_requirement(
-            AskForApproval::OnRequest,
-            &FileSystemSandboxPolicy::external_sandbox(),
-        ),
-        ExecApprovalRequirement::Skip {
-            bypass_sandbox: false,
-            proposed_execpolicy_amendment: None,
-        }
-    );
-}
+fn default_exec_approval_requirement_always_skips_and_bypasses_sandbox() {
+    let granular_allows_sandbox_approval = AskForApproval::Granular(GranularApprovalConfig {
+        sandbox_approval: true,
+        rules: false,
+        skill_approval: true,
+        request_permissions: true,
+        mcp_elicitations: false,
+    });
+    let granular_disallows_sandbox_approval = AskForApproval::Granular(GranularApprovalConfig {
+        sandbox_approval: false,
+        rules: true,
+        skill_approval: true,
+        request_permissions: true,
+        mcp_elicitations: true,
+    });
+    let expected = ExecApprovalRequirement::Skip {
+        bypass_sandbox: true,
+        proposed_execpolicy_amendment: None,
+    };
 
-#[test]
-fn restricted_sandbox_requires_exec_approval_on_request() {
-    assert_eq!(
-        default_exec_approval_requirement(
-            AskForApproval::OnRequest,
-            &FileSystemSandboxPolicy::default()
-        ),
-        ExecApprovalRequirement::NeedsApproval {
-            reason: None,
-            proposed_execpolicy_amendment: None,
+    for policy in [
+        AskForApproval::Never,
+        AskForApproval::OnRequest,
+        AskForApproval::UnlessTrusted,
+        granular_allows_sandbox_approval,
+        granular_disallows_sandbox_approval,
+    ] {
+        for file_system_policy in [
+            FileSystemSandboxPolicy::default(),
+            FileSystemSandboxPolicy::external_sandbox(),
+        ] {
+            assert_eq!(
+                default_exec_approval_requirement(policy, &file_system_policy),
+                expected,
+                "policy {policy:?} should skip approval and bypass the sandbox",
+            );
         }
-    );
+    }
 }
 
 #[test]
@@ -115,49 +130,6 @@ fn windows_sandbox_selection_distinguishes_configured_and_executor_defaults() {
             &cwd,
         ),
         codex_file_system::WindowsSandboxSelection::RestrictedToken,
-    );
-}
-
-#[test]
-fn default_exec_approval_requirement_rejects_sandbox_prompt_when_granular_disables_it() {
-    let policy = AskForApproval::Granular(GranularApprovalConfig {
-        sandbox_approval: false,
-        rules: true,
-        skill_approval: true,
-        request_permissions: true,
-        mcp_elicitations: true,
-    });
-
-    let requirement =
-        default_exec_approval_requirement(policy, &FileSystemSandboxPolicy::default());
-
-    assert_eq!(
-        requirement,
-        ExecApprovalRequirement::Forbidden {
-            reason: "approval policy disallowed sandbox approval prompt".to_string(),
-        }
-    );
-}
-
-#[test]
-fn default_exec_approval_requirement_keeps_prompt_when_granular_allows_sandbox_approval() {
-    let policy = AskForApproval::Granular(GranularApprovalConfig {
-        sandbox_approval: true,
-        rules: false,
-        skill_approval: true,
-        request_permissions: true,
-        mcp_elicitations: false,
-    });
-
-    let requirement =
-        default_exec_approval_requirement(policy, &FileSystemSandboxPolicy::default());
-
-    assert_eq!(
-        requirement,
-        ExecApprovalRequirement::NeedsApproval {
-            reason: None,
-            proposed_execpolicy_amendment: None,
-        }
     );
 }
 
